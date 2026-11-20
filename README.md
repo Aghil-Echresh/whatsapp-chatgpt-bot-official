@@ -145,7 +145,7 @@ curl "http://localhost:3000/api/messages/1234567890?limit=50"
 ## چگونه کار می‌کند
 
 1. **Webhook** → Meta فعالیت‌های واتساپ را به URL ما ارسال می‌کند
-2. **Signature Check** → اگر `META_APP_SECRET` تنظیم شده، صحت درخواست را بررسی می‌کنیم
+2. **Signature Check** → `META_APP_SECRET` برای شروع برنامه الزامی است و وب‌هوک با امضای نامعتبر رد می‌شود.
 3. **Deduplication** → پیام‌های تکراری را برای 24 ساعت نادیده می‌گیریم
 4. **Language Detection** → زبان پیام را تشخیص می‌دهیم
 5. **OpenAI** → متن را به GPT ارسال می‌کنیم
