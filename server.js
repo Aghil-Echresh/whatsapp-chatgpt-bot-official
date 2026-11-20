@@ -5,7 +5,7 @@ import OpenAI from 'openai';
 import { MongoClient } from 'mongodb';
 import { toFile } from 'openai/uploads';
 
-const required = ['WHATSAPP_TOKEN', 'PHONE_NUMBER_ID', 'VERIFY_TOKEN', 'OPENAI_API_KEY'];
+const required = ['WHATSAPP_TOKEN', 'PHONE_NUMBER_ID', 'VERIFY_TOKEN', 'META_APP_SECRET', 'OPENAI_API_KEY'];
 const missing = required.filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`Missing environment variables: ${missing.join(', ')}`);
@@ -72,11 +72,11 @@ app.use(express.json({
 }));
 
 function validSignature(request) {
-  if (!appSecret) return true;
+  if (!appSecret) return false;
   const signature = request.get('x-hub-signature-256');
   if (!signature || !request.rawBody) return false;
   const expected = `sha256=${crypto.createHmac('sha256', appSecret).update(request.rawBody).digest('hex')}`;
-  return signature.length === expected.length && crypto.timingSafeEqual(
+  return /^sha256=[a-f0-9]{64}$/.test(signature) && crypto.timingSafeEqual(
     Buffer.from(signature),
     Buffer.from(expected)
   );
@@ -88,7 +88,7 @@ function requireAdmin(request, response) {
     return false;
   }
   const provided = request.get('authorization')?.replace(/^Bearer\s+/i, '');
-  if (!provided || provided.length !== adminApiToken.length) {
+  if (!provided || Buffer.byteLength(provided) !== Buffer.byteLength(adminApiToken)) {
     response.status(401).json({ error: 'Unauthorized' });
     return false;
   }
@@ -228,14 +228,14 @@ async function answerMessage(from, text) {
     return;
   }
 
-  if (/^\\/(reset|new|شروع)\\b/i.test(text)) {
+  if (/^\/(?:reset|new|شروع)(?:\s|$)/iu.test(text)) {
     await resetConversation(from);
     await sendWhatsAppMessage(from, '♻️ گفت‌وگوی قبلی پاک شد. از نو شروع کنیم؟');
     return;
   }
 
-  if (/^(سلام|درود|hello|hi|hey)\\s*[!؟?]*$/iu.test(text)) {
-    const welcome = /[\\u0600-\\u06FF]/.test(text)
+  if (/^(سلام|درود|hello|hi|hey)\s*[!؟?]*$/iu.test(text)) {
+    const welcome = /[\u0600-\u06FF]/u.test(text)
       ? 'سلام 👋 من دستیار هوش مصنوعی واتساپ هستم. متن، عکس، فایل و پیام صوتی بفرست.'
       : 'Hi 👋 I am your WhatsApp AI assistant. Send text, images, files or voice messages.';
     await saveMessage(from, 'user', text);
@@ -249,7 +249,7 @@ async function answerMessage(from, text) {
     const history = await getConversationHistory(from);
     const response = await openai.responses.create({
       model,
-      instructions: `${systemPrompt}\\nAlways answer in the user's language. If the user writes Persian, use natural everyday Persian.`,
+      instructions: `${systemPrompt}\nAlways answer in the user's language. If the user writes Persian, use natural everyday Persian.`,
       input: [...history, { role: 'user', content: text }]
     });
 
@@ -308,7 +308,7 @@ async function answerMediaMessage(from, type, mediaId, prompt = '', filename = n
 
     const response = await openai.responses.create({
       model,
-      instructions: `${systemPrompt}\\nAlways answer in the user's language. If the user writes Persian, use natural everyday Persian.`,
+      instructions: `${systemPrompt}\nAlways answer in the user's language. If the user writes Persian, use natural everyday Persian.`,
       input: [...history, { role: 'user', content }]
     });
 
@@ -462,7 +462,7 @@ process.on('SIGINT', async () => {
 
 (async () => {
   await initializeMongo();
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Server listening on port ${port}`);
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`Server listening on port ${server.address().port}`);
   });
 })();
