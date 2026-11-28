@@ -228,14 +228,14 @@ async function answerMessage(from, text) {
     return;
   }
 
-  if (/^\\/(reset|new|شروع)\\b/i.test(text)) {
+  if (/^\/(reset|new|شروع)\b/i.test(text)) {
     await resetConversation(from);
     await sendWhatsAppMessage(from, '♻️ گفت‌وگوی قبلی پاک شد. از نو شروع کنیم؟');
     return;
   }
 
-  if (/^(سلام|درود|hello|hi|hey)\\s*[!؟?]*$/iu.test(text)) {
-    const welcome = /[\\u0600-\\u06FF]/.test(text)
+  if (/^(سلام|درود|hello|hi|hey)\s*[!؟?]*$/iu.test(text)) {
+    const welcome = /[\u0600-\u06FF]/.test(text)
       ? 'سلام 👋 من دستیار هوش مصنوعی واتساپ هستم. متن، عکس، فایل و پیام صوتی بفرست.'
       : 'Hi 👋 I am your WhatsApp AI assistant. Send text, images, files or voice messages.';
     await saveMessage(from, 'user', text);
