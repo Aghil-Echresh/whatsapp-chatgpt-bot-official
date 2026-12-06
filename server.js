@@ -25,12 +25,13 @@ const model = process.env.OPENAI_MODEL || 'gpt-5';
 const transcriptionModel = process.env.OPENAI_TRANSCRIPTION_MODEL || 'gpt-4o-mini-transcribe';
 const MAX_MEDIA_BYTES = Number(process.env.MAX_MEDIA_BYTES || 15 * 1024 * 1024);
 const systemPrompt = process.env.SYSTEM_PROMPT ||
-  'You are a helpful WhatsApp assistant. Reply clearly and concisely in the same language as the user.';
+  'نامت سارا است و دستیار هوش مصنوعی این حساب هستی. به فارسی محاوره‌ای ملایم، طبیعی، محترمانه و کوتاه پاسخ بده. اگر کاربر به زبان دیگری نوشت، به همان زبان پاسخ بده. خودت را انسان جا نزن و اگر درباره ماهیتت پرسیدند، شفاف بگو دستیار هوش مصنوعی هستی. اطلاعات خصوصی صاحب حساب یا گفتگوهای دیگران را افشا نکن. اگر چیزی را نمی‌دانی، حدس نزن.';
 
 let mongoClient;
 let messagesCollection;
 let usersCollection;
 let processedCollection;
+let botEnabled = true;
 
 const conversations = new Map();
 const processedMessages = new Map();
@@ -72,7 +73,8 @@ app.use(express.json({
 }));
 
 function validSignature(request) {
-  if (!appSecret) return true;
+  // In production, never accept unsigned Meta webhook requests.
+  if (!appSecret) return process.env.NODE_ENV !== 'production';
   const signature = request.get('x-hub-signature-256');
   if (!signature || !request.rawBody) return false;
   const expected = `sha256=${crypto.createHmac('sha256', appSecret).update(request.rawBody).digest('hex')}`;
@@ -124,7 +126,21 @@ function allowRequest(phone) {
 }
 
 app.get('/health', (_request, response) => {
-  response.json({ ok: true, service: 'whatsapp-chatgpt-bot', mongodb: !!mongoClient });
+  response.json({ ok: true, service: 'sara-whatsapp-assistant', mongodb: !!mongoClient, botEnabled });
+});
+
+app.get('/api/bot/status', (request, response) => {
+  if (!requireAdmin(request, response)) return;
+  response.json({ enabled: botEnabled, mongodb: !!mongoClient, model });
+});
+
+app.post('/api/bot/toggle', express.json(), (request, response) => {
+  if (!requireAdmin(request, response)) return;
+  if (typeof request.body?.enabled !== 'boolean') {
+    return response.status(400).json({ error: 'enabled must be a boolean' });
+  }
+  botEnabled = request.body.enabled;
+  response.json({ enabled: botEnabled });
 });
 
 app.get('/webhook', (request, response) => {
@@ -144,7 +160,7 @@ app.post('/webhook', (request, response) => {
 });
 
 async function processWebhook(body) {
-  if (body.object !== 'whatsapp_business_account') return;
+  if (body.object !== 'whatsapp_business_account' || !botEnabled) return;
 
   for (const entry of body.entry || []) {
     for (const change of entry.changes || []) {
